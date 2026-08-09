@@ -2,36 +2,13 @@ import streamlit as st
 import json
 import os
 from datetime import datetime, date
-from PIL import Image
 
 # --- CONFIGURATION & STYLING ---
-# 1. Safely load the logo image
-logo_path = "logo.png" # Or "watermarked_img_8545834426668466229.png"
-if os.path.exists(logo_path):
-    logo_img = Image.open(logo_path)
-    st.set_page_config(page_title="ChallengeMe", page_icon=logo_img, layout="centered")
-else:
-    logo_img = None
-    st.set_page_config(page_title="ChallengeMe", page_icon="🎯", layout="centered")
-    st.warning("Logo file not found. Please ensure the image is uploaded.")
+st.set_page_config(page_title="ChallengeMe", page_icon="🎯", layout="centered")
 
-
-st.set_page_config(
-    page_title="ChallengeMe - Daily Pick a Challenge", 
-    page_icon=logo_img,  # Set logo as browser icon
-    layout="centered"
-)
-
-# Custom CSS for mobile-like appearance and logo placement
+# Custom CSS for mobile-like appearance
 st.markdown("""
     <style>
-    /* Center the logo */
-    [data-testid="stImage"] {
-        display: block;
-        margin-left: auto;
-        margin-right: auto;
-        width: 50%; /* Adjust size as needed */
-    }
     .stButton>button { width: 100%; border-radius: 20px; font-weight: bold; }
     .challenge-card { background-color: #f0f2f6; padding: 15px; border-radius: 10px; margin-bottom: 10px; }
     .category-badge { padding: 3px 8px; border-radius: 10px; font-size: 0.8em; font-weight: bold; }
@@ -73,10 +50,12 @@ if "db" not in st.session_state:
 today_str = str(date.today())
 last_active = st.session_state.db["user"]["last_active"]
 if today_str != last_active:
+    # If the user missed a day, reset streak (simplified logic)
     last_active_date = datetime.strptime(last_active, "%Y-%m-%d").date()
     if (date.today() - last_active_date).days > 1:
         st.session_state.db["user"]["streak"] = 0
     else:
+        # Increment streak if they are active consecutive days
         st.session_state.db["user"]["streak"] += 1
     
     st.session_state.db["user"]["last_active"] = today_str
@@ -95,9 +74,8 @@ def complete_challenge(c_id, points):
         save_data(st.session_state.db)
         st.toast(f"Challenge completed! +{points} pts 🎉")
 
-# --- UI HEADER ---
-# Display the logo centered at the top
-st.image(logo_img, use_column_width=False, width=150) # Set width appropriate for mobile header
+# --- UI NAVIGATION ---
+st.title("🎯 ChallengeMe")
 
 # Mobile-friendly tab navigation
 tab1, tab2, tab3, tab4 = st.tabs(["🏠 Feed", "➕ Create", "🏆 Leader", "👤 Profile"])
@@ -158,6 +136,7 @@ with tab2:
 with tab3:
     st.subheader("Global Leaderboard")
     
+    # Mock data combined with current user
     leaderboard = [
         {"name": "Alex", "points": 450},
         {"name": "Sam", "points": 320},
@@ -165,6 +144,7 @@ with tab3:
         {"name": "Jordan", "points": 110},
     ]
     
+    # Sort by points
     leaderboard = sorted(leaderboard, key=lambda x: x["points"], reverse=True)
     
     for i, user in enumerate(leaderboard):
