@@ -1,52 +1,190 @@
 import streamlit as st
-import pandas as pd
-import numpy as np
+import json
+import os
+from datetime import datetime, date
+from PIL import Image
 
-# 1. Mobile-Optimized Configuration
+# --- CONFIGURATION & STYLING ---
+# 1. Load the logo image for use in the app and favicon
+logo_img = Image.open("logo.png")
+
 st.set_page_config(
-    page_title="Risk Manager & Backtester", 
-    page_icon="📈", 
-    layout="centered",
-    initial_sidebar_state="collapsed" # Collapses into a hamburger menu on mobile
+    page_title="ChallengeMe - Daily Pick a Challenge", 
+    page_icon=logo_img,  # Set logo as browser icon
+    layout="centered"
 )
 
-st.title("📈 Algo Risk Manager")
-st.write("Test stop-loss logic and analyze backtest results.")
+# Custom CSS for mobile-like appearance and logo placement
+st.markdown("""
+    <style>
+    /* Center the logo */
+    [data-testid="stImage"] {
+        display: block;
+        margin-left: auto;
+        margin-right: auto;
+        width: 50%; /* Adjust size as needed */
+    }
+    .stButton>button { width: 100%; border-radius: 20px; font-weight: bold; }
+    .challenge-card { background-color: #f0f2f6; padding: 15px; border-radius: 10px; margin-bottom: 10px; }
+    .category-badge { padding: 3px 8px; border-radius: 10px; font-size: 0.8em; font-weight: bold; }
+    .cat-fitness { background-color: #ffcccc; color: #cc0000; }
+    .cat-mind { background-color: #cce5ff; color: #004085; }
+    .cat-money { background-color: #d4edda; color: #155724; }
+    .cat-creative { background-color: #e2e3e5; color: #383d41; }
+    </style>
+""", unsafe_allow_html=True)
 
-# 2. Sidebar for Inputs
-st.sidebar.header("⚙️ Strategy Parameters")
-asset = st.sidebar.selectbox("Asset", ["ONGC", "LT", "BTC/USD", "ETH/USD"])
-stop_loss = st.sidebar.number_input("Stop Loss (%)", min_value=0.5, max_value=10.0, value=2.0, step=0.5)
-take_profit = st.sidebar.number_input("Take Profit (%)", min_value=1.0, max_value=20.0, value=5.0, step=0.5)
+# --- DATA MANAGEMENT ---
+DATA_FILE = "challenge_data.json"
 
-# 3. Generate Mock Data for the Chart
-# In a real app, you would fetch this via an API (like yfinance or a FastAPI backend)
-np.random.seed(42)
-days = 90
-dates = pd.date_range(start="2026-05-01", periods=days)
+DEFAULT_CHALLENGES = [
+    {"id": 1, "title": "Do 50 Pushups", "category": "Fitness", "points": 10},
+    {"id": 2, "title": "Meditate for 10 minutes", "category": "Mind", "points": 10},
+    {"id": 3, "title": "Transfer $5 to savings", "category": "Money", "points": 15},
+    {"id": 4, "title": "Sketch something on your desk", "category": "Creative", "points": 20},
+]
 
-# Simulate a random walk price movement
-returns = np.random.normal(0.001, 0.02, days)
-prices = 100 * np.exp(np.cumsum(returns))
+def load_data():
+    if os.path.exists(DATA_FILE):
+        with open(DATA_FILE, "r") as f:
+            return json.load(f)
+    return {
+        "user": {"points": 0, "streak": 0, "last_active": str(date.today())},
+        "completed_today": [],
+        "custom_challenges": []
+    }
 
-df = pd.DataFrame({"Date": dates, "Price": prices})
-df.set_index("Date", inplace=True)
+def save_data(data):
+    with open(DATA_FILE, "w") as f:
+        json.dump(data, f)
 
-# 4. Main Interface
-st.subheader(f"Price Action: {asset}")
-st.line_chart(df)
+if "db" not in st.session_state:
+    st.session_state.db = load_data()
 
-# 5. Metrics (These stack vertically on mobile screens)
-st.subheader("📊 Backtest Results")
-col1, col2 = st.columns(2)
-
-with col1:
-    st.metric(label="Win Rate", value="62.5%", delta="2.1%")
-    st.metric(label="Total Trades", value="34")
+# Update streak logic
+today_str = str(date.today())
+last_active = st.session_state.db["user"]["last_active"]
+if today_str != last_active:
+    last_active_date = datetime.strptime(last_active, "%Y-%m-%d").date()
+    if (date.today() - last_active_date).days > 1:
+        st.session_state.db["user"]["streak"] = 0
+    else:
+        st.session_state.db["user"]["streak"] += 1
     
-with col2:
-    st.metric(label="Max Drawdown", value="-4.2%", delta="1.5%", delta_color="inverse")
-    st.metric(label="Sharpe Ratio", value="1.85")
+    st.session_state.db["user"]["last_active"] = today_str
+    st.session_state.db["completed_today"] = [] # Reset daily completions
+    save_data(st.session_state.db)
 
-# 6. Dynamic Feedback
-st.success(f"Strategy active. Current risk-reward ratio is 1:{take_profit/stop_loss:.1f} based on your {stop_loss}% stop loss.")
+# --- HELPER FUNCTIONS ---
+def get_badge_class(category):
+    mapping = {"Fitness": "cat-fitness", "Mind": "cat-mind", "Money": "cat-money", "Creative": "cat-creative"}
+    return mapping.get(category, "cat-creative")
+
+def complete_challenge(c_id, points):
+    if c_id not in st.session_state.db["completed_today"]:
+        st.session_state.db["completed_today"].append(c_id)
+        st.session_state.db["user"]["points"] += points
+        save_data(st.session_state.db)
+        st.toast(f"Challenge completed! +{points} pts 🎉")
+
+# --- UI HEADER ---
+# Display the logo centered at the top
+st.image(logo_img, use_column_width=False, width=150) # Set width appropriate for mobile header
+
+# Mobile-friendly tab navigation
+tab1, tab2, tab3, tab4 = st.tabs(["🏠 Feed", "➕ Create", "🏆 Leader", "👤 Profile"])
+
+# --- TAB 1: FEED ---
+with tab1:
+    st.subheader("Today's Challenges")
+    
+    all_challenges = DEFAULT_CHALLENGES + st.session_state.db["custom_challenges"]
+    
+    for c in all_challenges:
+        is_completed = c["id"] in st.session_state.db["completed_today"]
+        badge = get_badge_class(c["category"])
+        
+        st.markdown(f"""
+        <div class="challenge-card">
+            <h4>{c['title']}</h4>
+            <span class="category-badge {badge}">{c['category']}</span> 
+            <span style="float: right; font-weight: bold;">💎 {c['points']} pts</span>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        col1, col2 = st.columns([3, 1])
+        with col1:
+            if is_completed:
+                st.success("✅ Completed")
+            else:
+                if st.button(f"Complete", key=f"btn_{c['id']}"):
+                    complete_challenge(c['id'], c['points'])
+                    st.rerun()
+        with col2:
+            # Simulated share functionality
+            if st.button("↗️", key=f"share_{c['id']}"):
+                st.toast("Link copied to clipboard!")
+        st.write("---")
+
+# --- TAB 2: CREATE ---
+with tab2:
+    st.subheader("Create a Challenge")
+    with st.form("create_form"):
+        new_title = st.text_input("Challenge Title", placeholder="E.g., Read 10 pages of a book")
+        new_category = st.selectbox("Category", ["Fitness", "Mind", "Money", "Creative"])
+        new_points = st.slider("Points", min_value=5, max_value=50, step=5)
+        
+        submitted = st.form_submit_button("Add Challenge")
+        if submitted and new_title:
+            new_id = len(DEFAULT_CHALLENGES) + len(st.session_state.db["custom_challenges"]) + 1
+            st.session_state.db["custom_challenges"].append({
+                "id": new_id,
+                "title": new_title,
+                "category": new_category,
+                "points": new_points
+            })
+            save_data(st.session_state.db)
+            st.success("Challenge created successfully!")
+
+# --- TAB 3: LEADERBOARD ---
+with tab3:
+    st.subheader("Global Leaderboard")
+    
+    leaderboard = [
+        {"name": "Alex", "points": 450},
+        {"name": "Sam", "points": 320},
+        {"name": "You", "points": st.session_state.db["user"]["points"]},
+        {"name": "Jordan", "points": 110},
+    ]
+    
+    leaderboard = sorted(leaderboard, key=lambda x: x["points"], reverse=True)
+    
+    for i, user in enumerate(leaderboard):
+        medal = "🥇" if i == 0 else "🥈" if i == 1 else "🥉" if i == 2 else "👤"
+        bold_start = "**" if user["name"] == "You" else ""
+        bold_end = "**" if user["name"] == "You" else ""
+        
+        st.markdown(f"### {medal} {bold_start}{user['name']}{bold_end}")
+        st.progress(min(user["points"] / 500.0, 1.0))
+        st.caption(f"{user['points']} points")
+        st.write("---")
+
+# --- TAB 4: PROFILE ---
+with tab4:
+    st.subheader("Your Profile")
+    
+    col1, col2 = st.columns(2)
+    col1.metric("🔥 Streak", f"{st.session_state.db['user']['streak']} Days")
+    col2.metric("💎 Total Points", st.session_state.db["user"]["points"])
+    
+    st.write("### Lifetime Stats")
+    completed_count = len(st.session_state.db.get("completed_today", []))
+    custom_count = len(st.session_state.db.get("custom_challenges", []))
+    
+    st.write(f"- **Challenges completed today:** {completed_count}")
+    st.write(f"- **Custom challenges created:** {custom_count}")
+    
+    if st.button("Reset Progress"):
+        os.remove(DATA_FILE)
+        st.session_state.clear()
+        st.rerun()
