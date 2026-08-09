@@ -5,8 +5,16 @@ from datetime import datetime, date
 from PIL import Image
 
 # --- CONFIGURATION & STYLING ---
-# 1. Load the logo image for use in the app and favicon
-logo_img = Image.open("watermarked_img_8545834426668466229.png")
+# 1. Safely load the logo image
+logo_path = "logo.png" # Or "watermarked_img_8545834426668466229.png"
+if os.path.exists(logo_path):
+    logo_img = Image.open(logo_path)
+    st.set_page_config(page_title="ChallengeMe", page_icon=logo_img, layout="centered")
+else:
+    logo_img = None
+    st.set_page_config(page_title="ChallengeMe", page_icon="🎯", layout="centered")
+    st.warning("Logo file not found. Please ensure the image is uploaded.")
+
 
 st.set_page_config(
     page_title="ChallengeMe - Daily Pick a Challenge", 
