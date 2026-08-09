@@ -6,7 +6,7 @@ from PIL import Image
 
 # --- CONFIGURATION & STYLING ---
 # 1. Load the logo image for use in the app and favicon
-logo_img = Image.open("logo.png")
+logo_img = Image.open("watermarked_img_8545834426668466229.png")
 
 st.set_page_config(
     page_title="ChallengeMe - Daily Pick a Challenge", 
